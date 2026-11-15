@@ -15,7 +15,7 @@
 <meta name="robots" content="noindex, nofollow">
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet"/>
-<link rel="stylesheet" href="admin.css?v=20261111b">
+<link rel="stylesheet" href="admin.css?v=20261115a">
 <link rel="stylesheet" href="glass.css?v=20261111b">
 </head>
 <body>
@@ -64,6 +64,7 @@
       <button type="button" class="nav-item" data-view="members"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>Members</button>
       <button type="button" class="nav-item" data-view="leaderboard"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg></span>Leaderboards</button>
       <button type="button" class="nav-item" data-view="reviews"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span>Reviews</button>
+      <button type="button" class="nav-item" data-view="voting" data-requires="management" style="display:none;"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15v2"/><path d="M11 11v6"/><path d="M15 7v10"/><path d="M19 4v13"/></svg></span>Frost Vote</button>
       <div class="nav-group-label">Staff</div>
       <button type="button" class="nav-item" data-view="myTrial" data-requires="trial" style="display:none;"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg></span>My Trial</button>
       <button type="button" class="nav-item" data-view="staff"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/></svg></span>Staff Team</button>
@@ -788,6 +789,74 @@
       </div>
     </div>
 
+    <div class="view" id="view-voting" data-tabs>
+      <div class="panel" data-tab="Results">
+        <div class="panel-head"><h2>Frost Vote</h2><span class="panel-sub">1-10 ratings from frostclient.eu/voting</span></div>
+        <div class="vt-toolbar">
+          <div class="filter-pills" id="vtSegment">
+            <button type="button" class="filter-pill active" data-seg="all">Everyone</button>
+            <button type="button" class="filter-pill" data-seg="lite">Lite</button>
+            <button type="button" class="filter-pill" data-seg="regular">Without Lite</button>
+            <button type="button" class="filter-pill" data-seg="signed">Signed in</button>
+            <button type="button" class="filter-pill" data-seg="anon">Not signed in</button>
+          </div>
+          <select class="text-input vt-select" id="vtPeriod">
+            <option value="0">All time</option>
+            <option value="1">Last 24 hours</option>
+            <option value="7">Last 7 days</option>
+            <option value="30">Last 30 days</option>
+          </select>
+          <select class="text-input vt-select" id="vtProfileFilter"></select>
+        </div>
+        <div class="vt-toolbar">
+          <div class="scamfilter-status" id="vtStatus"></div>
+          <button type="button" class="btn-secondary" id="vtToggleBtn"><span class="btn-spinner"></span><span class="btn-label">Close voting</span></button>
+          <button type="button" class="btn-small" id="vtExportBtn">Export CSV</button>
+          <button type="button" class="btn-small" id="vtRefreshBtn">Refresh</button>
+        </div>
+        <div class="stat-grid" id="vtStats"></div>
+        <div class="vt-focus-grid">
+          <div class="vt-box">
+            <h3>Focus here first</h3>
+            <p class="panel-help">Lowest average score. Items with fewer than 3 ratings are left out once there is enough data.</p>
+            <div id="vtFocus"></div>
+          </div>
+          <div class="vt-box">
+            <h3>Most feedback</h3>
+            <p class="panel-help">Items people wrote the most add / change / remove suggestions about. Click to read them.</p>
+            <div id="vtHot"></div>
+          </div>
+        </div>
+        <div id="vtSections"></div>
+        <div class="vt-box">
+          <h3>Who voted</h3>
+          <div class="vt-profile-grid" id="vtProfile"></div>
+        </div>
+      </div>
+      <div class="panel" data-tab="Suggestions">
+        <div class="panel-head"><h2>Suggestions</h2><span class="panel-sub">Everything people want added, changed or removed</span></div>
+        <div class="vt-toolbar">
+          <div class="filter-pills" id="vtTextType">
+            <button type="button" class="filter-pill active" data-type="all">All</button>
+            <button type="button" class="filter-pill" data-type="add">Add</button>
+            <button type="button" class="filter-pill" data-type="change">Change</button>
+            <button type="button" class="filter-pill" data-type="remove">Remove</button>
+            <button type="button" class="filter-pill" data-type="final">Final thoughts</button>
+          </div>
+          <select class="text-input vt-select" id="vtTextItem"></select>
+          <input type="search" class="text-input vt-search" id="vtTextSearch" placeholder="Search text..." autocomplete="off"/>
+        </div>
+        <div class="scamfilter-status" id="vtTextMeta"></div>
+        <div id="vtTexts" class="vt-texts"></div>
+      </div>
+      <div class="panel" data-tab="Responses">
+        <div class="panel-head"><h2>Responses</h2><span class="panel-sub">Every vote, newest first. Uses the filters from Results.</span></div>
+        <div class="table-wrap">
+          <table class="data-table" id="vtTable"></table>
+        </div>
+      </div>
+    </div>
+
     <div class="view" id="view-drops">
       <div class="panel panel-narrow">
         <div class="panel-head"><h2>Publish a drop</h2></div>
@@ -1392,6 +1461,6 @@
   </div>
 </div>
 
-<script src="admin.js?v=20261111b"></script>
+<script src="admin.js?v=20261115a"></script>
 </body>
 </html>

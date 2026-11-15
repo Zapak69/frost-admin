@@ -463,7 +463,7 @@
     staffApps: 'Staff Applications', partnerLogs: 'Creators', partnerRankup: 'Partner Rankup Requests', reports: 'Bug Reports', scams: 'Scam Database',
     logs: 'Action Logs', excuses: 'Excuses', warns: 'Warns', reviews: 'Reviews', drops: 'Publish Drop', capeGift: 'Cloak Gift', giveaway: 'Publish Giveaway', tickets: 'Tickets',
     ticketArchive: 'Ticket Archive', autoreplies: 'Auto Replies', scamFilter: 'Scam Filter', statusPage: 'Status Page', liteBoosts: 'Lite Boosts', linkFilter: 'Link Filter', launcherBans: 'Launcher Bans', partnerPage: 'Partner Page', trials: 'Trials', myTrial: 'My Trial',
-    partnerData: 'Partner Data', partnerAssets: 'Partner Assets', partnerEmails: 'Partner Emails'
+    partnerData: 'Partner Data', partnerAssets: 'Partner Assets', partnerEmails: 'Partner Emails', voting: 'Frost Vote'
   };
   const VIEW_LOADERS = {
     overview: loadOverview, members: function () {}, leaderboard: loadLeaderboard, staff: loadStaff,
@@ -513,6 +513,9 @@
     },
     linkFilter: function () {
         loadLinkFilter();
+    },
+    voting: function () {
+        return loadVoting();
     },
     launcherBans: function () {
         return Promise.all([loadLauncherAppeals(), loadLauncherBans()]);
@@ -3326,6 +3329,354 @@
       else showToast('Failed: ' + (d && d.error || 'unknown error'), 'error');
     });
   });
+  let vtData = null;
+  let vtSeg = 'all';
+  let vtTextType = 'all';
+  let vtTextLimit = 150;
+  const vtOpenRows = new Set();
+  function vtLvl(avg) {
+    return avg == null ? '' : avg < 5 ? 'vt-low' : avg < 7.5 ? 'vt-mid' : 'vt-high';
+  }
+  function vtAvg(list) {
+    return list.length ? Math.round(list.reduce(function (a, b) { return a + b; }, 0) / list.length * 10) / 10 : null;
+  }
+  function vtItems() {
+    const out = [];
+    vtData.schema.sections.forEach(function (s) {
+      s.items.forEach(function (it) { out.push({ id: it.id, label: it.label, section: s }); });
+    });
+    return out;
+  }
+  function vtFiltered() {
+    const days = Number(document.getElementById('vtPeriod').value) || 0;
+    const since = days ? Date.now() - days * 86400000 : 0;
+    const pf = document.getElementById('vtProfileFilter').value;
+    const pfKey = pf ? pf.split('|')[0] : '';
+    const pfVal = pf ? pf.slice(pfKey.length + 1) : '';
+    return vtData.votes.filter(function (v) {
+      if (vtSeg === 'lite' && !v.lite) return false;
+      if (vtSeg === 'regular' && v.lite) return false;
+      if (vtSeg === 'signed' && !v.signedIn) return false;
+      if (vtSeg === 'anon' && v.signedIn) return false;
+      if (since && v.updatedAt < since) return false;
+      if (pf && v.profile[pfKey] !== pfVal) return false;
+      return true;
+    });
+  }
+  function vtItemStats(votes) {
+    const stats = {};
+    vtItems().forEach(function (it) {
+      const rs = [];
+      const dist = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      let add = 0, change = 0, remove = 0;
+      votes.forEach(function (v) {
+        const a = v.answers[it.id];
+        if (!a) return;
+        if (Number.isInteger(a.r)) {
+          rs.push(a.r);
+          dist[a.r - 1]++;
+        }
+        if (a.add) add++;
+        if (a.change) change++;
+        if (a.remove) remove++;
+      });
+      stats[it.id] = { item: it, avg: vtAvg(rs), count: rs.length, dist: dist, add: add, change: change, remove: remove, texts: add + change + remove };
+    });
+    return stats;
+  }
+  function vtVoterName(v) {
+    if (v.anonymous || !v.name) return v.signedIn ? 'Anonymous (signed in)' : 'Anonymous';
+    return v.name + (v.username ? ' (@' + v.username + ')' : '');
+  }
+  function vtBar(avg) {
+    return '<div class="vt-bar"><div class="vt-bar-fill ' + vtLvl(avg) + '" style="width:' + (avg == null ? 0 : avg * 10) + '%"></div></div>';
+  }
+  function vtDist(dist) {
+    const max = Math.max.apply(null, dist) || 1;
+    return '<div class="vt-dist">' + dist.map(function (n, i) {
+      return '<span class="' + vtLvl(i + 1 < 5 ? 1 : i + 1 < 8 ? 6 : 9) + '" style="height:' + Math.max(n ? 12 : 3, Math.round(n / max * 100)) + '%" title="' + (i + 1) + '/10: ' + n + ' vote' + (n === 1 ? '' : 's') + '"></span>';
+    }).join('') + '</div>';
+  }
+  function vtRenderProfileFilter() {
+    const sel = document.getElementById('vtProfileFilter');
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">All players</option>' + vtData.schema.profile.map(function (q) {
+      return '<optgroup label="' + escapeHtml(q.label) + '">' + q.options.map(function (o) {
+        return '<option value="' + escapeHtml(q.id + '|' + o) + '">' + escapeHtml(o) + '</option>';
+      }).join('') + '</optgroup>';
+    }).join('');
+    sel.value = cur;
+    const itemSel = document.getElementById('vtTextItem');
+    const curItem = itemSel.value;
+    itemSel.innerHTML = '<option value="">All items</option>' + vtData.schema.sections.map(function (s) {
+      return '<optgroup label="' + escapeHtml(s.title) + '">' + s.items.map(function (it) {
+        return '<option value="' + escapeHtml(it.id) + '">' + escapeHtml(it.label) + '</option>';
+      }).join('') + '</optgroup>';
+    }).join('');
+    itemSel.value = curItem;
+  }
+  function vtRenderResults() {
+    const votes = vtFiltered();
+    const stats = vtItemStats(votes);
+    const overall = stats.overall;
+    const rec = votes.map(function (v) { return v.answers.recommend && v.answers.recommend.r; }).filter(Number.isInteger);
+    const nps = rec.length ? Math.round((rec.filter(function (r) { return r >= 9; }).length - rec.filter(function (r) { return r <= 6; }).length) / rec.length * 100) : null;
+    const renew = stats.lite_renew;
+    const texts = Object.keys(stats).reduce(function (a, k) { return a + stats[k].texts; }, 0) + votes.reduce(function (a, v) { return a + Object.keys(v.final || {}).length; }, 0);
+    const day = votes.filter(function (v) { return v.createdAt > Date.now() - 86400000; }).length;
+    document.getElementById('vtStats').innerHTML = [
+      [votes.length, 'Votes'],
+      [votes.filter(function (v) { return v.lite; }).length, 'From Lite members'],
+      [overall.avg == null ? '—' : overall.avg + '/10', 'Frost overall', vtLvl(overall.avg)],
+      [nps == null ? '—' : (nps > 0 ? '+' : '') + nps, 'Recommend score (NPS)', nps == null ? '' : nps < 0 ? 'vt-low' : nps < 30 ? 'vt-mid' : 'vt-high'],
+      [renew.avg == null ? '—' : renew.avg + '/10', 'Lite: would keep subscription', vtLvl(renew.avg)],
+      [day, 'New in last 24h'],
+      [texts, 'Written suggestions']
+    ].map(function (c) {
+      return '<div class="stat-card"><div class="num ' + (c[2] || '') + '">' + escapeHtml(String(c[0])) + '</div><div class="label">' + escapeHtml(c[1]) + '</div></div>';
+    }).join('');
+    const all = Object.keys(stats).map(function (k) { return stats[k]; });
+    const minCount = all.some(function (s) { return s.count >= 3; }) ? 3 : 1;
+    const focus = all.filter(function (s) { return s.count >= minCount; }).sort(function (a, b) { return a.avg - b.avg || b.count - a.count; }).slice(0, 10);
+    const row = function (s, right) {
+      return '<button type="button" class="vt-rank-row" data-item="' + escapeHtml(s.item.id) + '"><div class="vt-rank-main"><div class="vt-rank-label">' + escapeHtml(s.item.label) + '<span>' + escapeHtml(s.item.section.title) + '</span></div>' + vtBar(s.avg) + '</div><div class="vt-rank-val">' + right + '</div></button>';
+    };
+    document.getElementById('vtFocus').innerHTML = focus.length ? focus.map(function (s) {
+      return row(s, '<b class="' + vtLvl(s.avg) + '">' + s.avg + '</b><small>' + s.count + ' rating' + (s.count === 1 ? '' : 's') + (s.texts ? ' · ' + s.texts + ' notes' : '') + '</small>');
+    }).join('') : '<div class="vt-empty">No ratings yet.</div>';
+    const hot = all.filter(function (s) { return s.texts > 0; }).sort(function (a, b) { return b.texts - a.texts; }).slice(0, 10);
+    document.getElementById('vtHot').innerHTML = hot.length ? hot.map(function (s) {
+      return row(s, '<b>' + s.texts + '</b><small>+' + s.add + ' · ~' + s.change + ' · −' + s.remove + '</small>');
+    }).join('') : '<div class="vt-empty">No suggestions yet.</div>';
+    document.getElementById('vtSections').innerHTML = vtData.schema.sections.map(function (sec) {
+      const secStats = sec.items.map(function (it) { return stats[it.id]; });
+      const allRs = [];
+      votes.forEach(function (v) {
+        sec.items.forEach(function (it) {
+          const a = v.answers[it.id];
+          if (a && Number.isInteger(a.r)) allRs.push(a.r);
+        });
+      });
+      const voters = votes.filter(function (v) { return sec.items.some(function (it) { return v.answers[it.id]; }); }).length;
+      const secAvg = vtAvg(allRs);
+      return '<div class="vt-box"><div class="vt-sec-head"><h3>' + escapeHtml(sec.title) + (sec.lite ? ' <span class="vt-tag">Lite only</span>' : '') + '</h3><div class="vt-sec-avg ' + vtLvl(secAvg) + '">' + (secAvg == null ? '—' : secAvg + '/10') + '</div><span class="panel-sub">' + voters + ' voter' + (voters === 1 ? '' : 's') + ' answered</span></div>' +
+        '<div class="table-wrap"><table class="data-table vt-table"><thead><tr><th>Item</th><th>Average</th><th>Spread 1–10</th><th>Ratings</th><th>Suggestions</th></tr></thead><tbody>' +
+        secStats.map(function (s) {
+          return '<tr><td>' + escapeHtml(s.item.label) + '</td><td><div class="vt-avg-cell"><b class="' + vtLvl(s.avg) + '">' + (s.avg == null ? '—' : s.avg) + '</b>' + vtBar(s.avg) + '</div></td><td>' + vtDist(s.dist) + '</td><td>' + s.count + '</td><td>' +
+            (s.texts ? '<button type="button" class="btn-small vt-read-btn" data-item="' + escapeHtml(s.item.id) + '">Read ' + s.texts + '</button>' : '<span class="vt-muted">—</span>') + '</td></tr>';
+        }).join('') + '</tbody></table></div></div>';
+    }).join('');
+    document.getElementById('vtProfile').innerHTML = vtData.schema.profile.map(function (q) {
+      const answered = votes.filter(function (v) { return v.profile[q.id]; }).length;
+      return '<div class="vt-profile-q"><div class="vt-profile-title">' + escapeHtml(q.label) + '</div>' + q.options.map(function (o) {
+        const n = votes.filter(function (v) { return v.profile[q.id] === o; }).length;
+        const pct = answered ? Math.round(n / answered * 100) : 0;
+        return '<div class="vt-profile-row"><span>' + escapeHtml(o) + '</span><div class="vt-bar"><div class="vt-bar-fill" style="width:' + pct + '%"></div></div><b>' + n + '</b></div>';
+      }).join('') + '</div>';
+    }).join('');
+    const status = document.getElementById('vtStatus');
+    status.textContent = vtData.open ? 'Voting is open - new votes are accepted and logged to Discord.' : 'Voting is closed - the website shows a "voting is closed" message.';
+    status.className = 'scamfilter-status ' + (vtData.open ? 'active' : 'off');
+    document.getElementById('vtToggleBtn').querySelector('.btn-label').textContent = vtData.open ? 'Close voting' : 'Open voting';
+  }
+  function vtCollectTexts(votes) {
+    const labels = {};
+    vtItems().forEach(function (it) { labels[it.id] = it; });
+    const out = [];
+    votes.forEach(function (v) {
+      Object.keys(v.answers).forEach(function (id) {
+        const a = v.answers[id];
+        const it = labels[id];
+        if (!it) return;
+        ['add', 'change', 'remove'].forEach(function (k) {
+          if (a[k]) out.push({ type: k, itemId: id, label: it.label, section: it.section.title, text: a[k], r: a.r, vote: v });
+        });
+      });
+      vtData.schema.final.forEach(function (q) {
+        if (v.final[q.id]) out.push({ type: 'final', itemId: '', label: q.label, section: 'Final thoughts', text: v.final[q.id], r: null, vote: v });
+      });
+    });
+    return out.sort(function (a, b) { return b.vote.updatedAt - a.vote.updatedAt; });
+  }
+  function vtRenderTexts() {
+    const item = document.getElementById('vtTextItem').value;
+    const q = document.getElementById('vtTextSearch').value.trim().toLowerCase();
+    const list = vtCollectTexts(vtFiltered()).filter(function (t) {
+      if (vtTextType !== 'all' && t.type !== vtTextType) return false;
+      if (item && t.itemId !== item) return false;
+      if (q && t.text.toLowerCase().indexOf(q) < 0 && t.label.toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    });
+    const typeLabel = { add: 'Add', change: 'Change', remove: 'Remove', final: 'Note' };
+    document.getElementById('vtTextMeta').textContent = list.length + ' suggestion' + (list.length === 1 ? '' : 's') + ' match the filters.';
+    document.getElementById('vtTexts').innerHTML = list.length ? list.slice(0, vtTextLimit).map(function (t) {
+      return '<div class="vt-text-card"><div class="vt-text-head"><span class="vt-type vt-type-' + t.type + '">' + typeLabel[t.type] + '</span><b>' + escapeHtml(t.label) + '</b><span class="vt-muted">' + escapeHtml(t.section) + '</span>' +
+        (t.r != null ? '<span class="vt-score ' + vtLvl(t.r) + '">' + t.r + '/10</span>' : '') + '</div><div class="vt-text-body">' + escapeHtml(t.text) + '</div>' +
+        '<div class="vt-text-meta">' + escapeHtml(vtVoterName(t.vote)) + (t.vote.lite ? ' · Lite' : '') + ' · ' + escapeHtml(formatDateTime(t.vote.updatedAt)) + '</div></div>';
+    }).join('') + (list.length > vtTextLimit ? '<button type="button" class="btn-small lb-more-btn" id="vtTextMore">Show more</button>' : '') : '<div class="vt-empty">Nothing here yet.</div>';
+  }
+  function vtVoteDetail(v) {
+    let html = '<div class="vt-detail">';
+    if (Object.keys(v.profile).length) html += '<div class="vt-detail-profile">' + vtData.schema.profile.filter(function (q) { return v.profile[q.id]; }).map(function (q) {
+      return '<span class="vt-tag">' + escapeHtml(v.profile[q.id]) + '</span>';
+    }).join('') + '</div>';
+    vtData.schema.sections.forEach(function (sec) {
+      const rows = sec.items.filter(function (it) { return v.answers[it.id]; });
+      if (!rows.length) return;
+      html += '<div class="vt-detail-sec"><h4>' + escapeHtml(sec.title) + '</h4>' + rows.map(function (it) {
+        const a = v.answers[it.id];
+        return '<div class="vt-detail-row"><span>' + escapeHtml(it.label) + '</span><b class="' + vtLvl(a.r) + '">' + (a.r == null ? '—' : a.r + '/10') + '</b></div>' +
+          ['add', 'change', 'remove'].filter(function (k) { return a[k]; }).map(function (k) {
+            return '<div class="vt-detail-text"><span class="vt-type vt-type-' + k + '">' + k + '</span>' + escapeHtml(a[k]) + '</div>';
+          }).join('');
+      }).join('') + '</div>';
+    });
+    vtData.schema.final.forEach(function (q) {
+      if (v.final[q.id]) html += '<div class="vt-detail-sec"><h4>' + escapeHtml(q.label) + '</h4><div class="vt-detail-text">' + escapeHtml(v.final[q.id]) + '</div></div>';
+    });
+    return html + '</div>';
+  }
+  function vtRenderTable() {
+    const votes = vtFiltered();
+    const table = document.getElementById('vtTable');
+    if (!votes.length) {
+      table.innerHTML = '<tbody>' + emptyRow(8, 'No votes match the filters.') + '</tbody>';
+      return;
+    }
+    table.innerHTML = '<thead><tr><th>Date</th><th>Voter</th><th>Lite</th><th>Overall</th><th>Recommend</th><th>Rated</th><th>Notes</th><th></th></tr></thead><tbody>' + votes.map(function (v) {
+      const rated = Object.keys(v.answers).filter(function (k) { return Number.isInteger(v.answers[k].r); }).length;
+      const notes = Object.keys(v.answers).reduce(function (a, k) { return a + ['add', 'change', 'remove'].filter(function (t) { return v.answers[k][t]; }).length; }, 0) + Object.keys(v.final).length;
+      const o = v.answers.overall && v.answers.overall.r;
+      const r = v.answers.recommend && v.answers.recommend.r;
+      const open = vtOpenRows.has(v.id);
+      return '<tr><td>' + escapeHtml(formatDateTime(v.updatedAt)) + (v.edits ? '<div class="vt-muted">edited ' + v.edits + '×</div>' : '') + '</td><td>' + escapeHtml(vtVoterName(v)) + '</td><td>' + (v.lite ? '<span class="vt-tag">Lite</span>' : '<span class="vt-muted">—</span>') + '</td>' +
+        '<td><b class="' + vtLvl(o) + '">' + (o ? o + '/10' : '—') + '</b></td><td><b class="' + vtLvl(r) + '">' + (r ? r + '/10' : '—') + '</b></td><td>' + rated + '</td><td>' + notes + '</td>' +
+        '<td class="vt-actions"><button type="button" class="btn-small vt-view-btn" data-id="' + escapeHtml(v.id) + '">' + (open ? 'Hide' : 'View') + '</button><button type="button" class="btn-small btn-danger vt-del-btn" data-id="' + escapeHtml(v.id) + '">Delete</button></td></tr>' +
+        (open ? '<tr class="vt-detail-tr"><td colspan="8">' + vtVoteDetail(v) + '</td></tr>' : '');
+    }).join('') + '</tbody>';
+  }
+  function vtRenderAll() {
+    if (!vtData) return;
+    vtRenderResults();
+    vtRenderTexts();
+    vtRenderTable();
+  }
+  function loadVoting() {
+    return callAdmin('voting.overview', {}).then(function (d) {
+      if (!d || !d.ok) return;
+      vtData = d;
+      vtRenderProfileFilter();
+      vtRenderAll();
+    });
+  }
+  function vtOpenTexts(itemId) {
+    document.getElementById('vtTextItem').value = itemId || '';
+    vtTextType = 'all';
+    document.querySelectorAll('#vtTextType .filter-pill').forEach(function (p) { p.classList.toggle('active', p.dataset.type === 'all'); });
+    vtTextLimit = 150;
+    vtRenderTexts();
+    selectTabFor(document.getElementById('vtTexts'));
+  }
+  document.getElementById('vtSegment').addEventListener('click', function (e) {
+    const pill = e.target.closest('.filter-pill');
+    if (!pill) return;
+    vtSeg = pill.dataset.seg;
+    this.querySelectorAll('.filter-pill').forEach(function (p) { p.classList.toggle('active', p === pill); });
+    vtRenderAll();
+  });
+  document.getElementById('vtPeriod').addEventListener('change', vtRenderAll);
+  document.getElementById('vtProfileFilter').addEventListener('change', vtRenderAll);
+  document.getElementById('vtRefreshBtn').addEventListener('click', loadVoting);
+  document.getElementById('vtTextType').addEventListener('click', function (e) {
+    const pill = e.target.closest('.filter-pill');
+    if (!pill) return;
+    vtTextType = pill.dataset.type;
+    vtTextLimit = 150;
+    this.querySelectorAll('.filter-pill').forEach(function (p) { p.classList.toggle('active', p === pill); });
+    vtRenderTexts();
+  });
+  document.getElementById('vtTextItem').addEventListener('change', function () {
+    vtTextLimit = 150;
+    vtRenderTexts();
+  });
+  document.getElementById('vtTextSearch').addEventListener('input', function () {
+    vtTextLimit = 150;
+    vtRenderTexts();
+  });
+  document.getElementById('vtTexts').addEventListener('click', function (e) {
+    if (e.target.closest('#vtTextMore')) {
+      vtTextLimit += 150;
+      vtRenderTexts();
+    }
+  });
+  document.getElementById('view-voting').addEventListener('click', function (e) {
+    const jump = e.target.closest('.vt-rank-row, .vt-read-btn');
+    if (jump) return vtOpenTexts(jump.dataset.item);
+    const viewBtn = e.target.closest('.vt-view-btn');
+    if (viewBtn) {
+      if (vtOpenRows.has(viewBtn.dataset.id)) vtOpenRows.delete(viewBtn.dataset.id);
+      else vtOpenRows.add(viewBtn.dataset.id);
+      return vtRenderTable();
+    }
+    const delBtn = e.target.closest('.vt-del-btn');
+    if (delBtn) {
+      askConfirm('Delete this vote?', 'Removes it from the results for good. Use it for spam or joke votes.', {}, function () {
+        return callAdmin('voting.delete', { id: delBtn.dataset.id }).then(function (d) {
+          if (d && d.ok) {
+            showToast('Vote deleted.', 'success');
+            return loadVoting();
+          }
+          showToast('Failed: ' + (d && d.error || 'unknown error'), 'error');
+        });
+      });
+    }
+  });
+  document.getElementById('vtToggleBtn').addEventListener('click', function () {
+    if (!vtData) return;
+    const btn = this;
+    const next = !vtData.open;
+    setBtnLoading(btn, true);
+    callAdmin('voting.setOpen', { open: next }).then(function (d) {
+      setBtnLoading(btn, false);
+      if (d && d.ok) {
+        vtData.open = d.open;
+        vtRenderResults();
+        showToast(d.open ? 'Voting opened.' : 'Voting closed.', 'success');
+      }
+    });
+  });
+  document.getElementById('vtExportBtn').addEventListener('click', function () {
+    if (!vtData) return;
+    const items = vtItems();
+    const cell = function (v) {
+      const s = String(v == null ? '' : v);
+      return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    };
+    const head = ['id', 'created', 'updated', 'voter', 'signedIn', 'lite'].concat(vtData.schema.profile.map(function (q) { return 'profile_' + q.id; }));
+    items.forEach(function (it) { head.push(it.id, it.id + '_add', it.id + '_change', it.id + '_remove'); });
+    vtData.schema.final.forEach(function (q) { head.push('final_' + q.id); });
+    const rows = vtFiltered().map(function (v) {
+      const r = [v.id, new Date(v.createdAt).toISOString(), new Date(v.updatedAt).toISOString(), vtVoterName(v), v.signedIn, v.lite].concat(vtData.schema.profile.map(function (q) { return v.profile[q.id] || ''; }));
+      items.forEach(function (it) {
+        const a = v.answers[it.id] || {};
+        r.push(a.r == null ? '' : a.r, a.add || '', a.change || '', a.remove || '');
+      });
+      vtData.schema.final.forEach(function (q) { r.push(v.final[q.id] || ''); });
+      return r;
+    });
+    const csv = [head].concat(rows).map(function (r) { return r.map(cell).join(','); }).join('\r\n');
+    const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'frost-vote-' + new Date().toISOString().slice(0, 10) + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () {
+      URL.revokeObjectURL(a.href);
+      a.remove();
+    }, 1000);
+  });
+
   const LINK_FILTER_FALLBACK_REPLIES = [
     "{user}, links to **{domain}** are not allowed in {channel}.",
     "{user}, your message was removed because **{domain}** links are blocked here.",
