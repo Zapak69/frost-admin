@@ -15,7 +15,7 @@
 <meta name="robots" content="noindex, nofollow">
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet"/>
-<link rel="stylesheet" href="admin.css?v=20261115a">
+<link rel="stylesheet" href="admin.css?v=20261206a">
 <link rel="stylesheet" href="glass.css?v=20261111b">
 </head>
 <body>
@@ -94,6 +94,7 @@
       <button type="button" class="nav-item" data-view="drops" data-requires="management" style="display:none;"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12v10H4V12"/><path d="M2 7h20v5H2z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg></span>Publish Drop</button>
       <button type="button" class="nav-item" data-view="giveaway" data-requires="management" style="display:none;"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg></span>Publish Giveaway</button>
       <button type="button" class="nav-item" data-view="capeGift" data-requires="management" style="display:none;"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 6v6c0 5 3.5 8.5 8 10 4.5-1.5 8-5 8-10V6z"/><path d="M12 8v8"/><path d="M8 12h8"/></svg></span>Cloak Gift</button>
+      <button type="button" class="nav-item" data-view="cosmetics" data-requires="management" style="display:none;"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg></span>Profile Styles</button>
       <button type="button" class="nav-item" data-view="liteBoosts" data-requires="management" style="display:none;"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></span>Lite Boosts</button>
       <button type="button" class="nav-item" data-view="statusPage" data-requires="management" style="display:none;"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></span>Status Page</button>
       <div class="nav-group-label">System</div>
@@ -995,6 +996,17 @@
       </div>
     </div>
 
+    <div class="view" id="view-cosmetics">
+      <div class="panel">
+        <div class="panel-head"><h2>Profile styles</h2><span class="panel-sub">Give or remove player-website frames and backgrounds · Lite and staff styles also unlock from roles</span></div>
+        <div class="search-row">
+          <input type="text" id="cosmeticsQuery" class="text-input" placeholder="Discord ID or Minecraft username..." autocomplete="off"/>
+          <button type="button" class="btn-primary" id="cosmeticsSearchBtn">Find player</button>
+        </div>
+        <div id="cosmeticsResult" class="cosmetics-result"></div>
+      </div>
+    </div>
+
     <div class="view" id="view-giveaway">
       <div class="panel panel-narrow">
         <div class="panel-head"><h2>Publish a giveaway</h2></div>
@@ -1461,6 +1473,6 @@
   </div>
 </div>
 
-<script src="admin.js?v=20261115a"></script>
+<script src="admin.js?v=20261206a"></script>
 </body>
 </html>

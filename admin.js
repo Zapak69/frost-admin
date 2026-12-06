@@ -461,7 +461,7 @@
   const VIEW_TITLES = {
     overview: 'Overview', members: 'Members', leaderboard: 'Leaderboards', staff: 'Staff Team', staffActivity: 'Activity',
     staffApps: 'Staff Applications', partnerLogs: 'Creators', partnerRankup: 'Partner Rankup Requests', reports: 'Bug Reports', scams: 'Scam Database',
-    logs: 'Action Logs', excuses: 'Excuses', warns: 'Warns', reviews: 'Reviews', drops: 'Publish Drop', capeGift: 'Cloak Gift', giveaway: 'Publish Giveaway', tickets: 'Tickets',
+    logs: 'Action Logs', excuses: 'Excuses', warns: 'Warns', reviews: 'Reviews', drops: 'Publish Drop', capeGift: 'Cloak Gift', cosmetics: 'Profile Styles', giveaway: 'Publish Giveaway', tickets: 'Tickets',
     ticketArchive: 'Ticket Archive', autoreplies: 'Auto Replies', scamFilter: 'Scam Filter', statusPage: 'Status Page', liteBoosts: 'Lite Boosts', linkFilter: 'Link Filter', launcherBans: 'Launcher Bans', partnerPage: 'Partner Page', trials: 'Trials', myTrial: 'My Trial',
     partnerData: 'Partner Data', partnerAssets: 'Partner Assets', partnerEmails: 'Partner Emails', voting: 'Frost Vote'
   };
@@ -489,6 +489,9 @@
     }, logs: loadLogs, excuses: loadExcuses, warns: loadWarns, reviews: loadReviews,
     capeGift: function () {
         loadCapeGiftPage();
+    },
+    cosmetics: function () {
+        document.getElementById('cosmeticsQuery').focus();
     },
     drops: function () {
         loadDropCapeOptions();
@@ -5415,6 +5418,72 @@
   });
   const CAPE_GIFT_CAPES_BASE = 'https://cdn.frostclient.eu/launcher/capes/';
   const CAPE_GIFT_STATUS_PILL = { active: 'accepted', full: 'pending', expired: 'withdrawn', revoked: 'denied' };
+  let cosmeticsState = null;
+  function renderCosmetics() {
+    const box = document.getElementById('cosmeticsResult');
+    const d = cosmeticsState;
+    if (!d) { box.innerHTML = ''; return; }
+    const p = d.player;
+    const label = p.globalName || p.username || p.discordId;
+    let html = '<div class="cos-player">'
+      + (p.avatar ? '<img class="cos-avatar" src="' + escapeHtml(p.avatar) + '" alt=""/>' : '<div class="cos-avatar"></div>')
+      + '<div><div class="cos-name">' + escapeHtml(label) + (p.username && p.globalName ? ' <span class="cos-handle">@' + escapeHtml(p.username) + '</span>' : '') + '</div>'
+      + '<div class="cos-meta">' + escapeHtml(p.discordId) + (p.accounts && p.accounts.length ? ' · ' + escapeHtml(p.accounts.join(', ')) : '') + (p.rank ? ' · ' + escapeHtml(p.rank) : '') + '</div></div></div>';
+    [['frame', 'Frames'], ['background', 'Backgrounds']].forEach(function (pair) {
+      const key = pair[0];
+      html += '<h3 class="cos-group">' + pair[1] + '</h3><div class="table-wrap"><table class="data-table"><tbody>';
+      (d.catalog[key] || []).forEach(function (c) {
+        const owned = (d.owned[key] || []).indexOf(c.id) !== -1;
+        const equipped = d.equipped[key] === c.id;
+        html += '<tr><td>' + escapeHtml(c.name) + ' <span class="cos-id">' + escapeHtml(c.id) + '</span></td>'
+          + '<td>' + (owned ? '<span class="pill accepted">Owned</span>' : '<span class="pill withdrawn">Not owned</span>') + (equipped ? ' <span class="pill manual">Equipped</span>' : '') + '</td>'
+          + '<td class="cos-actions"><button type="button" class="btn-small' + (owned ? ' danger' : '') + '" data-cos-kind="' + key + '" data-cos-id="' + escapeHtml(c.id) + '" data-cos-owned="' + (owned ? '0' : '1') + '">' + (owned ? 'Remove' : 'Give') + '</button></td></tr>';
+      });
+      html += '</tbody></table></div>';
+    });
+    box.innerHTML = html;
+  }
+  function searchCosmetics() {
+    const q = document.getElementById('cosmeticsQuery').value.trim();
+    const box = document.getElementById('cosmeticsResult');
+    if (!q) return;
+    box.innerHTML = '<p class="cos-empty">Looking up…</p>';
+    callAdmin('cosmetics.lookup', { query: q }).then(function (d) {
+      if (d && d.ok) {
+        cosmeticsState = d;
+        renderCosmetics();
+      } else {
+        cosmeticsState = null;
+        box.innerHTML = '<p class="cos-empty">' + (d && d.error === 'not_found' ? 'No player found. Use a Discord ID or a linked Minecraft username.' : 'Could not load this player.') + '</p>';
+      }
+    }).catch(function () {
+      box.innerHTML = '<p class="cos-empty">Could not load this player.</p>';
+    });
+  }
+  document.getElementById('cosmeticsSearchBtn').addEventListener('click', searchCosmetics);
+  document.getElementById('cosmeticsQuery').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') searchCosmetics();
+  });
+  document.getElementById('cosmeticsResult').addEventListener('click', function (e) {
+    const btn = e.target.closest('[data-cos-id]');
+    if (!btn || !cosmeticsState) return;
+    const give = btn.getAttribute('data-cos-owned') === '1';
+    btn.disabled = true;
+    callAdmin('cosmetics.set', { discordId: cosmeticsState.player.discordId, kind: btn.getAttribute('data-cos-kind'), id: btn.getAttribute('data-cos-id'), owned: give }).then(function (d) {
+      if (d && d.ok) {
+        cosmeticsState.owned = d.owned;
+        cosmeticsState.equipped = d.equipped;
+        renderCosmetics();
+        showToast(give ? 'Style given.' : 'Style removed.', 'success');
+      } else {
+        btn.disabled = false;
+        showToast(d && d.error === 'insufficient_permission' ? 'Only the owner can change this style.' : 'Could not save the change.', 'error');
+      }
+    }).catch(function () {
+      btn.disabled = false;
+      showToast('Could not save the change.', 'error');
+    });
+  });
   let capeGiftCatalog = null;
   function capeGiftDefaultExpiry() {
     const d = new Date(Date.now() + 7 * 86400000);
