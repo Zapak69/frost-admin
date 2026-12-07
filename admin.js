@@ -5429,14 +5429,16 @@
       + (p.avatar ? '<img class="cos-avatar" src="' + escapeHtml(p.avatar) + '" alt=""/>' : '<div class="cos-avatar"></div>')
       + '<div><div class="cos-name">' + escapeHtml(label) + (p.username && p.globalName ? ' <span class="cos-handle">@' + escapeHtml(p.username) + '</span>' : '') + '</div>'
       + '<div class="cos-meta">' + escapeHtml(p.discordId) + (p.accounts && p.accounts.length ? ' · ' + escapeHtml(p.accounts.join(', ')) : '') + (p.rank ? ' · ' + escapeHtml(p.rank) : '') + '</div></div></div>';
-    [['frame', 'Frames'], ['background', 'Backgrounds']].forEach(function (pair) {
+    [['frame', 'Frames'], ['background', 'Backgrounds'], ['badge', 'Badges']].forEach(function (pair) {
       const key = pair[0];
+      if (!d.catalog[key]) return;
       html += '<h3 class="cos-group">' + pair[1] + '</h3><div class="table-wrap"><table class="data-table"><tbody>';
       (d.catalog[key] || []).forEach(function (c) {
         const owned = (d.owned[key] || []).indexOf(c.id) !== -1;
+        const fromRole = ((d.auto && d.auto[key]) || []).indexOf(c.id) !== -1;
         const equipped = d.equipped[key] === c.id;
         html += '<tr><td>' + escapeHtml(c.name) + ' <span class="cos-id">' + escapeHtml(c.id) + '</span></td>'
-          + '<td>' + (owned ? '<span class="pill accepted">Owned</span>' : '<span class="pill withdrawn">Not owned</span>') + (equipped ? ' <span class="pill manual">Equipped</span>' : '') + '</td>'
+          + '<td>' + (owned ? '<span class="pill accepted">Owned</span>' : (fromRole ? '' : '<span class="pill withdrawn">Not owned</span>')) + (fromRole ? ' <span class="pill auto">From role</span>' : '') + (equipped ? ' <span class="pill manual">Equipped</span>' : '') + '</td>'
           + '<td class="cos-actions"><button type="button" class="btn-small' + (owned ? ' danger' : '') + '" data-cos-kind="' + key + '" data-cos-id="' + escapeHtml(c.id) + '" data-cos-owned="' + (owned ? '0' : '1') + '">' + (owned ? 'Remove' : 'Give') + '</button></td></tr>';
       });
       html += '</tbody></table></div>';
@@ -5461,6 +5463,23 @@
     });
   }
   document.getElementById('cosmeticsSearchBtn').addEventListener('click', searchCosmetics);
+  document.getElementById('cosmeticsSyncBtn').addEventListener('click', function () {
+    const btn = this;
+    const note = document.getElementById('cosmeticsSyncNote');
+    btn.disabled = true;
+    note.textContent = 'Starting…';
+    callAdmin('cosmetics.syncRoles', {}).then(function (d) {
+      btn.disabled = false;
+      if (d && d.ok) {
+        note.textContent = 'Sync started · it runs in the background and takes a few minutes, the result lands in Action Logs';
+      } else {
+        note.textContent = d && d.error === 'busy' ? 'A sync is already running' : 'Sync failed';
+      }
+    }).catch(function () {
+      btn.disabled = false;
+      note.textContent = 'Sync failed';
+    });
+  });
   document.getElementById('cosmeticsQuery').addEventListener('keydown', function (e) {
     if (e.key === 'Enter') searchCosmetics();
   });
@@ -5472,6 +5491,7 @@
     callAdmin('cosmetics.set', { discordId: cosmeticsState.player.discordId, kind: btn.getAttribute('data-cos-kind'), id: btn.getAttribute('data-cos-id'), owned: give }).then(function (d) {
       if (d && d.ok) {
         cosmeticsState.owned = d.owned;
+        cosmeticsState.auto = d.auto;
         cosmeticsState.equipped = d.equipped;
         renderCosmetics();
         showToast(give ? 'Style given.' : 'Style removed.', 'success');
